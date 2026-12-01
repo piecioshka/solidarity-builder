@@ -186,6 +186,18 @@ describe('cli', () => {
             expect(fs.statSync(file).mtimeMs).toBe(past.getTime());
         });
 
+        it('exits with 1 and a one-line message when --merge cannot read the file', () => {
+            fs.chmodSync(file, 0o200);
+            const result = run(['-m', 'Git', '-o', outDir, '--merge']);
+            fs.chmodSync(file, 0o644);
+
+            expect(result.status).toBe(1);
+            expect(result.stderr.trim()).toBe(
+                `Error: Cannot read ${file}: permission denied`
+            );
+            expect(fs.readFileSync(file, 'utf8')).toBe(CUSTOM);
+        });
+
         it('keeps invalid JSON untouched and exits with 2 with --merge', () => {
             fs.writeFileSync(file, '{oops');
             const result = run(['-m', 'Git', '-o', outDir, '--merge']);
@@ -267,6 +279,66 @@ describe('cli', () => {
                     `Cannot create directory ${target}: permission denied`
                 );
             });
+        });
+    });
+
+    describe('when .solidarity.json is a directory', () => {
+        let file;
+
+        beforeEach(() => {
+            file = path.join(outDir, '.solidarity.json');
+            fs.mkdirSync(file);
+        });
+
+        [
+            ['without flags', []],
+            ['with --force', ['--force']],
+            ['with --merge', ['--merge']]
+        ].forEach(([name, flags]) => {
+            it(`exits with 1 and the same one-line message ${name}`, () => {
+                const result = run(['-m', 'Git', '-o', outDir, ...flags]);
+
+                expect(result.status).toBe(1);
+                expect(result.stderr.trim().split('\n').length).toBe(1);
+                expect(result.stderr.trim()).toBe(
+                    `Error: Cannot write ${file}: it is a directory`
+                );
+                expect(result.stderr).not.toContain('EISDIR');
+                expect(fs.statSync(file).isDirectory()).toBe(true);
+            });
+        });
+    });
+
+    describe('module names', () => {
+        it('match regardless of case and are saved under the canonical name', () => {
+            const result = run(['-m', 'node.js, NPM,git', '-o', outDir]);
+
+            expect(result.status).toBe(0);
+            const config = JSON.parse(
+                fs.readFileSync(path.join(outDir, '.solidarity.json'), 'utf8')
+            );
+            expect(Object.keys(config.requirements)).toEqual(['Node.js', 'npm', 'Git']);
+        });
+
+        it('match regardless of case with --merge', () => {
+            const file = path.join(outDir, '.solidarity.json');
+            fs.writeFileSync(file, '{"requirements":{"Git":[]}}');
+            const result = run(['-m', 'GIT,docker', '-o', outDir, '--merge']);
+
+            expect(result.status).toBe(0);
+            const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+            expect(Object.keys(config.requirements)).toEqual(['Git', 'Docker']);
+            expect(config.requirements.Git).toEqual([]);
+        });
+
+        it('are not repeated when given twice in a different case', () => {
+            const result = run(['-m', 'Git,git', '-o', outDir]);
+
+            expect(result.status).toBe(0);
+            const config = JSON.parse(
+                fs.readFileSync(path.join(outDir, '.solidarity.json'), 'utf8')
+            );
+            expect(Object.keys(config.requirements)).toEqual(['Git']);
         });
     });
 

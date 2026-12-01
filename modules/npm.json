@@ -2,6 +2,6 @@
     {
         "rule": "cli",
         "binary": "npm",
-        "semver": ">=6.x.x"
+        "semver": ">=10.0.0"
     }
 ]

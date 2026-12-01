@@ -2,7 +2,7 @@
     {
         "rule": "cli",
         "binary": "git",
-        "semver": "^2.0.0"
+        "semver": ">=2.39.0"
     },
     {
         "rule": "shell",

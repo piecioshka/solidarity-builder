@@ -2,6 +2,6 @@
     {
         "rule": "cli",
         "binary": "mongod",
-        "version": "^4.0.5"
+        "semver": ">=7.0.0"
     }
 ]

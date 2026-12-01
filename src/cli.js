@@ -60,7 +60,9 @@ function parseModuleList(list, modules) {
         .split(',')
         .map((name) => name.trim())
         .filter(Boolean);
-    const unknown = selected.filter((name) => !modules.includes(name));
+    const canonical = (name) =>
+        modules.find((module) => module.toLowerCase() === name.toLowerCase());
+    const unknown = selected.filter((name) => !canonical(name));
 
     if (unknown.length > 0) {
         throw new UsageError(
@@ -68,7 +70,7 @@ function parseModuleList(list, modules) {
                 `Available: ${modules.join(', ')}`
         );
     }
-    return selected;
+    return [...new Set(selected.map(canonical))];
 }
 
 async function askQuestions(modules) {
@@ -199,6 +201,20 @@ function assertOutDirectory(directory) {
     }
 }
 
+// The same error (exit code 1) in every mode: the file system, not the
+// command line, is in the way, just like a read-only directory.
+function assertNotDirectory(file) {
+    let stats;
+    try {
+        stats = fs.statSync(file);
+    } catch (error) {
+        return;
+    }
+    if (stats.isDirectory()) {
+        throw fsError('Cannot write', file, { code: 'EISDIR' });
+    }
+}
+
 async function ensureDirectory(directory) {
     try {
         return await createDirectory(directory);
@@ -216,9 +232,15 @@ async function saveConfig(file, config) {
 }
 
 function mergeConfig(file, selectedModules) {
+    let content;
+    try {
+        content = fs.readFileSync(file, 'utf8');
+    } catch (error) {
+        throw fsError('Cannot read', file, error);
+    }
     let config;
     try {
-        config = loadJSON(file);
+        config = JSON.parse(content);
     } catch (error) {
         throw new UsageError(`Cannot merge into ${file}: ${error.message}`);
     }
@@ -239,6 +261,7 @@ async function writeConfig(outDirectory, selectedModules, options) {
     const directory = path.resolve(resolve(outDirectory.trim() || '.'));
     const file = path.join(directory, OUTPUT_FILENAME);
     assertOutDirectory(directory);
+    assertNotDirectory(file);
     const action = await existingConfigAction(file, options);
 
     if (action === 'skip') {

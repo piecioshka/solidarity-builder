@@ -2,6 +2,6 @@
     {
         "rule": "cli",
         "binary": "node",
-        "semver": ">=10.x.x"
+        "semver": ">=22.0.0"
     }
 ]

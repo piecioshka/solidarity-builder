@@ -2,6 +2,6 @@
     {
         "rule": "cli",
         "binary": "docker",
-        "version": "^18.0.0"
+        "semver": ">=25.0.0"
     }
 ]
