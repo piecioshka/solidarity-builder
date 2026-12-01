@@ -1,6 +1,6 @@
 {
     "name": "solidarity-builder",
-    "version": "1.2.10",
+    "version": "1.3.0",
     "description": "🔨 Build .solidarity.json file using the wizard",
     "license": "MIT",
     "author": {
