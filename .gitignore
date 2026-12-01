@@ -88,3 +88,6 @@ dist/
 
 # output file
 .solidarity.json
+
+# temporary files
+tmp/

@@ -32,6 +32,19 @@ npm install -g solidarity-builder
 solidarity-builder
 ```
 
+Without options it starts an interactive wizard. In scripts and CI (no terminal) pass the modules as options:
+
+```bash
+solidarity-builder --modules "Node.js,npm,Git" --out ./config
+```
+
+| Option                 | Description                                                   |
+| ---------------------- | ------------------------------------------------------------- |
+| `-m, --modules <list>` | Comma-separated modules (see [modules/](/modules/))           |
+| `-o, --out <dir>`      | Directory for `.solidarity.json` (default: current directory) |
+| `-v, --version`        | Print the version                                             |
+| `-h, --help`           | Print the help with the list of modules                       |
+
 ## Related
 
 - [test-solidarity](https://github.com/piecioshka/test-solidarity)

@@ -1,23 +1,12 @@
 const fs = require('fs');
-const util = require('util');
-
-const colors = require('colors');
-const mkdirp = require('mkdirp');
-
-const open = util.promisify(fs.readdir);
 
 function listDirectory(pathname) {
-    return open(pathname);
+    return fs.promises.readdir(pathname);
 }
 
+// Resolves with the first created directory, or undefined when it existed.
 function createDirectory(pathname) {
-    const message = 'Create directory'
-    console.log(
-        `${colors.yellow('✔')} ${colors.bold(message)}: ${pathname}`
-    )
-    // `mkdirp` (v1+) already returns a Promise; wrapping it with
-    // `util.promisify` passed a callback as `opts` → "invalid options argument".
-    return mkdirp(pathname);
+    return fs.promises.mkdir(pathname, { recursive: true });
 }
 
 module.exports = {

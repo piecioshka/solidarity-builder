@@ -11,13 +11,11 @@
     "scripts": {
         "clear": "rm -rf dist/ tmp/ coverage/ .nyc_output/ .solidarity.json",
         "clear:all": "rm -rf node_modules && npm run clear",
-        "test": "jasmine test/**/*.js",
+        "test": "jasmine \"test/**/*.test.js\"",
         "coverage": "nyc npm run test && nyc report --reporter=html"
     },
     "dependencies": {
-        "colors": "^1.4.0",
         "enquirer": "^2.3.6",
-        "mkdirp": "^1.0.4",
         "resolve-dir": "^1.0.1"
     },
     "devDependencies": {
@@ -33,7 +31,8 @@
         "modules",
         "src",
         "package.json",
-        "README.md"
+        "README.md",
+        "LICENSE"
     ],
     "keywords": [
         "cli",
@@ -42,5 +41,8 @@
     ],
     "bin": {
         "solidarity-builder": "bin/cli.js"
+    },
+    "engines": {
+        "node": ">=20.12"
     }
 }

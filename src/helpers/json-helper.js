@@ -16,7 +16,7 @@ function loadJSON(file) {
 }
 
 function saveJSON(file, content) {
-    return save(file, JSON.stringify(content, null, 4));
+    return save(file, JSON.stringify(content, null, 4) + '\n');
 }
 
 module.exports = {
