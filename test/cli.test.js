@@ -134,6 +134,51 @@ describe('cli', () => {
             expect(config.requirements.Git[0].binary).toBe('git');
         });
 
+        it('adds modules with --merge to a file without requirements', () => {
+            const result = run(['-m', 'Git', '-o', outDir, '--merge']);
+
+            expect(result.status).toBe(0);
+            const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+            expect(config.custom).toBe(true);
+            expect(Object.keys(config.requirements)).toEqual(['Git']);
+        });
+
+        describe('with --merge and a file of the wrong shape', () => {
+            const cases = [
+                ['an array', '[1,2]', /must be a JSON object/],
+                ['null', 'null', /must be a JSON object/],
+                ['a number', '5', /must be a JSON object/],
+                ['a string', '"text"', /must be a JSON object/],
+                ['string requirements', '{"requirements":"x"}', /"requirements" must be an object/],
+                ['null requirements', '{"requirements":null}', /"requirements" must be an object/],
+                ['array requirements', '{"requirements":[]}', /"requirements" must be an object/],
+                ['a string rule list', '{"requirements":{"Git":"x"}}', /"requirements\.Git" must be an array/],
+                ['an object rule list', '{"requirements":{"Git":{}}}', /"requirements\.Git" must be an array/],
+                ['a null rule list', '{"requirements":{"npm":null}}', /"requirements\.npm" must be an array/]
+            ];
+
+            cases.forEach(([name, content, message]) => {
+                it(`keeps ${name} untouched and exits with 2`, () => {
+                    fs.writeFileSync(file, content);
+                    const result = run(['-m', 'Git', '-o', outDir, '--merge']);
+
+                    expect(result.status).toBe(2);
+                    expect(result.stdout).not.toContain('Add modules');
+                    expect(result.stderr.trim().split('\n').length).toBe(1);
+                    expect(result.stderr).toMatch(message);
+                    expect(fs.readFileSync(file, 'utf8')).toBe(content);
+                });
+            });
+        });
+
+        it('keeps invalid JSON untouched and exits with 2 with --merge', () => {
+            fs.writeFileSync(file, '{oops');
+            const result = run(['-m', 'Git', '-o', outDir, '--merge']);
+
+            expect(result.status).toBe(2);
+            expect(fs.readFileSync(file, 'utf8')).toBe('{oops');
+        });
+
         it('rejects --force together with --merge', () => {
             const result = run(['-m', 'npm', '-o', outDir, '--force', '--merge']);
 

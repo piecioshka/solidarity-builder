@@ -133,12 +133,39 @@ function loadModules(selectedModules) {
     return requirements;
 }
 
+function isPlainObject(value) {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+// Returns a reason why the config cannot be merged into, or null when it can.
+function configShapeError(config) {
+    if (!isPlainObject(config)) {
+        return 'the file must be a JSON object';
+    }
+    if (!('requirements' in config)) {
+        return null;
+    }
+    if (!isPlainObject(config.requirements)) {
+        return '"requirements" must be an object';
+    }
+    const invalid = Object.keys(config.requirements).find(
+        (name) => !Array.isArray(config.requirements[name])
+    );
+    return invalid === undefined
+        ? null
+        : `"requirements.${invalid}" must be an array of rules`;
+}
+
 function mergeConfig(file, selectedModules) {
     let config;
     try {
         config = loadJSON(file);
     } catch (error) {
         throw new UsageError(`Cannot merge into ${file}: ${error.message}`);
+    }
+    const shapeError = configShapeError(config);
+    if (shapeError) {
+        throw new UsageError(`Cannot merge into ${file}: ${shapeError}`);
     }
     const requirements = Object.assign({}, config.requirements);
     const fresh = selectedModules.filter((name) => !(name in requirements));
