@@ -171,6 +171,21 @@ describe('cli', () => {
             });
         });
 
+        it('does not rewrite the file with --merge when there is nothing to add', () => {
+            const content = '{"custom":true,"requirements":{"Git":[],"npm":[]}}';
+            fs.writeFileSync(file, content);
+            const past = new Date('2020-01-01T00:00:00Z');
+            fs.utimesSync(file, past, past);
+            const result = run(['-m', 'Git,npm', '-o', outDir, '--merge']);
+
+            expect(result.status).toBe(0);
+            expect(result.stdout).not.toContain('Add modules');
+            expect(result.stdout).toContain('Nothing to add');
+            expect(result.stdout).toContain('Git, npm');
+            expect(fs.readFileSync(file, 'utf8')).toBe(content);
+            expect(fs.statSync(file).mtimeMs).toBe(past.getTime());
+        });
+
         it('keeps invalid JSON untouched and exits with 2 with --merge', () => {
             fs.writeFileSync(file, '{oops');
             const result = run(['-m', 'Git', '-o', outDir, '--merge']);
@@ -191,6 +206,67 @@ describe('cli', () => {
 
             expect(result.status).toBe(2);
             expect(fs.readFileSync(file, 'utf8')).toBe(CUSTOM);
+        });
+    });
+
+    describe('when --out cannot be used', () => {
+        it('exits with 2 when --out is a file', () => {
+            const target = path.join(outDir, 'a-file');
+            fs.writeFileSync(target, 'keep');
+            const result = run(['-m', 'Git', '-o', target]);
+
+            expect(result.status).toBe(2);
+            expect(result.stderr.trim().split('\n').length).toBe(1);
+            expect(result.stderr).toContain(
+                `--out must be a directory: ${target} is a file`
+            );
+            expect(result.stderr).not.toContain('EEXIST');
+            expect(fs.readFileSync(target, 'utf8')).toBe('keep');
+        });
+
+        it('exits with 2 when a parent of --out is a file', () => {
+            const parent = path.join(outDir, 'a-file');
+            fs.writeFileSync(parent, 'keep');
+            const result = run(['-m', 'Git', '-o', path.join(parent, 'sub')]);
+
+            expect(result.status).toBe(2);
+            expect(result.stderr.trim().split('\n').length).toBe(1);
+            expect(result.stderr).toContain(`${parent} is a file`);
+            expect(result.stderr).not.toContain('ENOTDIR');
+        });
+
+        describe('in a read-only directory', () => {
+            let readOnly;
+
+            beforeEach(() => {
+                readOnly = path.join(outDir, 'read-only');
+                fs.mkdirSync(readOnly);
+                fs.chmodSync(readOnly, 0o555);
+            });
+
+            afterEach(() => fs.chmodSync(readOnly, 0o755));
+
+            it('exits with 1 and a one-line message when the file cannot be written', () => {
+                const result = run(['-m', 'Git', '-o', readOnly]);
+
+                expect(result.status).toBe(1);
+                expect(result.stderr.trim().split('\n').length).toBe(1);
+                expect(result.stderr).toContain(
+                    `Cannot write ${path.join(readOnly, '.solidarity.json')}: permission denied`
+                );
+                expect(result.stderr).not.toContain('    at ');
+            });
+
+            it('exits with 1 and a one-line message when the directory cannot be created', () => {
+                const target = path.join(readOnly, 'sub');
+                const result = run(['-m', 'Git', '-o', target]);
+
+                expect(result.status).toBe(1);
+                expect(result.stderr.trim().split('\n').length).toBe(1);
+                expect(result.stderr).toContain(
+                    `Cannot create directory ${target}: permission denied`
+                );
+            });
         });
     });
 

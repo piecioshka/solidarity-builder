@@ -156,6 +156,65 @@ function configShapeError(config) {
         : `"requirements.${invalid}" must be an array of rules`;
 }
 
+const FS_REASONS = {
+    EACCES: 'permission denied',
+    EPERM: 'operation not permitted',
+    EROFS: 'read-only file system',
+    ENOSPC: 'no space left on device',
+    EISDIR: 'it is a directory'
+};
+
+// Turns a file system error into a one-line message without a stack trace.
+function fsError(action, pathname, error) {
+    const reason = FS_REASONS[error.code] || error.code || error.message;
+    return new Error(`${action} ${pathname}: ${reason}`);
+}
+
+// Returns the first existing path (the directory itself or a parent)
+// that is not a directory, or null.
+function firstFileInPath(directory) {
+    let current = directory;
+    while (true) {
+        let stats;
+        try {
+            stats = fs.statSync(current);
+        } catch (error) {
+            stats = null;
+        }
+        if (stats) {
+            return stats.isDirectory() ? null : current;
+        }
+        const parent = path.dirname(current);
+        if (parent === current) {
+            return null;
+        }
+        current = parent;
+    }
+}
+
+function assertOutDirectory(directory) {
+    const file = firstFileInPath(directory);
+    if (file) {
+        throw new UsageError(`--out must be a directory: ${file} is a file`);
+    }
+}
+
+async function ensureDirectory(directory) {
+    try {
+        return await createDirectory(directory);
+    } catch (error) {
+        throw fsError('Cannot create directory', directory, error);
+    }
+}
+
+async function saveConfig(file, config) {
+    try {
+        await saveJSON(file, config);
+    } catch (error) {
+        throw fsError('Cannot write', file, error);
+    }
+}
+
 function mergeConfig(file, selectedModules) {
     let config;
     try {
@@ -169,6 +228,9 @@ function mergeConfig(file, selectedModules) {
     }
     const requirements = Object.assign({}, config.requirements);
     const fresh = selectedModules.filter((name) => !(name in requirements));
+    if (fresh.length === 0) {
+        return null;
+    }
     Object.assign(requirements, loadModules(fresh));
     return Object.assign(config, { requirements });
 }
@@ -176,25 +238,32 @@ function mergeConfig(file, selectedModules) {
 async function writeConfig(outDirectory, selectedModules, options) {
     const directory = path.resolve(resolve(outDirectory.trim() || '.'));
     const file = path.join(directory, OUTPUT_FILENAME);
+    assertOutDirectory(directory);
     const action = await existingConfigAction(file, options);
 
     if (action === 'skip') {
         return { file, action };
     }
 
-    if (await createDirectory(directory)) {
+    if (action === 'merge') {
+        const merged = mergeConfig(file, selectedModules);
+        if (!merged) {
+            return { file, action: 'unchanged' };
+        }
+        await saveConfig(file, merged);
+        return { file, action };
+    }
+
+    if (await ensureDirectory(directory)) {
         console.log(
             `${color('yellow', '✔')} ${color('bold', 'Create directory')}: ${directory}`
         );
     }
 
-    const config =
-        action === 'merge'
-            ? mergeConfig(file, selectedModules)
-            : Object.assign(loadJSON(SOURCE_FILE_PATH), {
-                  requirements: loadModules(selectedModules)
-              });
-    await saveJSON(file, config);
+    const config = Object.assign(loadJSON(SOURCE_FILE_PATH), {
+        requirements: loadModules(selectedModules)
+    });
+    await saveConfig(file, config);
     return { file, action };
 }
 
@@ -233,6 +302,13 @@ async function main(argv) {
         merge: values.merge,
         interactive
     });
+    if (action === 'unchanged') {
+        console.log(
+            `${color('yellow', '✔')} ${color('bold', 'Nothing to add')}, ` +
+                `${file} already has: ${answers.modules.join(', ')}`
+        );
+        return;
+    }
     const messages = {
         write: 'Create config file at',
         merge: 'Add modules to config file at',

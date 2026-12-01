@@ -54,7 +54,9 @@ The tool never replaces an existing `.solidarity.json` silently, so rules you ad
 - the wizard asks `Overwrite it?` (default: no); answering no leaves the file untouched,
 - with `--modules` it stops with exit code `2` and leaves the file untouched,
 - `--force` overwrites the file (in the wizard and with `--modules`),
-- `--merge` keeps the file and adds only the modules it does not have yet; modules already in the file and your other settings stay as they are. The file has to be a JSON object whose `requirements` (if present) maps module names to arrays of rules; otherwise the command exits with code 2 and leaves the file untouched.
+- `--merge` keeps the file and adds only the modules it does not have yet; modules already in the file and your other settings stay as they are. The file has to be a JSON object whose `requirements` (if present) maps module names to arrays of rules; otherwise the command exits with code 2 and leaves the file untouched. When every chosen module is already in the file, it prints `Nothing to add` and does not rewrite the file.
+
+If `--out` points to a file instead of a directory, the command exits with code 2. When the file or directory cannot be written (e.g. no permission), it prints a one-line error and exits with code 1.
 
 ## Related
 
