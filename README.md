@@ -42,8 +42,19 @@ solidarity-builder --modules "Node.js,npm,Git" --out ./config
 | ---------------------- | ------------------------------------------------------------- |
 | `-m, --modules <list>` | Comma-separated modules (see [modules/](/modules/))           |
 | `-o, --out <dir>`      | Directory for `.solidarity.json` (default: current directory) |
+| `-f, --force`          | Overwrite an existing `.solidarity.json` without asking       |
+| `--merge`              | Add the modules to an existing `.solidarity.json`             |
 | `-v, --version`        | Print the version                                             |
 | `-h, --help`           | Print the help with the list of modules                       |
+
+### Existing `.solidarity.json`
+
+The tool never replaces an existing `.solidarity.json` silently, so rules you added by hand are safe:
+
+- the wizard asks `Overwrite it?` (default: no); answering no leaves the file untouched,
+- with `--modules` it stops with exit code `2` and leaves the file untouched,
+- `--force` overwrites the file (in the wizard and with `--modules`),
+- `--merge` keeps the file and adds only the modules it does not have yet; modules already in the file and your other settings stay as they are.
 
 ## Related
 

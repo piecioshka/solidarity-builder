@@ -21,6 +21,8 @@ class UsageError extends Error {}
 const OPTIONS = {
     modules: { type: 'string', short: 'm' },
     out: { type: 'string', short: 'o' },
+    force: { type: 'boolean', short: 'f' },
+    merge: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
     version: { type: 'boolean', short: 'v' }
 };
@@ -32,6 +34,9 @@ Build a .solidarity.json file. Without --modules it starts an interactive wizard
 Options:
   -m, --modules <list>  Comma-separated modules, e.g. "Node.js,Git" (no wizard)
   -o, --out <dir>       Directory for .solidarity.json (default: current directory)
+  -f, --force           Overwrite an existing .solidarity.json without asking
+      --merge           Add the modules to an existing .solidarity.json
+                        (modules already in the file are kept as they are)
   -v, --version         Print the version
   -h, --help            Print this help
 
@@ -92,8 +97,63 @@ async function askQuestions(modules) {
     return { out: answers.out, modules: answers.modules };
 }
 
-async function writeConfig(outDirectory, selectedModules) {
+async function askOverwrite(file) {
+    const { prompt } = require('enquirer');
+    const answer = await prompt({
+        type: 'confirm',
+        name: 'overwrite',
+        message: `${file} already exists. Overwrite it?`,
+        initial: false
+    });
+    return answer.overwrite;
+}
+
+// Decides what to do with the target file: 'write', 'merge' or 'skip'.
+async function existingConfigAction(file, options, confirm = askOverwrite) {
+    if (!fs.existsSync(file) || options.force) {
+        return 'write';
+    }
+    if (options.merge) {
+        return 'merge';
+    }
+    if (!options.interactive) {
+        throw new UsageError(
+            `${file} already exists. Use --force to overwrite it ` +
+                'or --merge to add the modules to it.'
+        );
+    }
+    return (await confirm(file)) ? 'write' : 'skip';
+}
+
+function loadModules(selectedModules) {
+    const requirements = {};
+    selectedModules.forEach((name) => {
+        requirements[name] = loadJSON(path.join(MODULES_PATH, `${name}.json`));
+    });
+    return requirements;
+}
+
+function mergeConfig(file, selectedModules) {
+    let config;
+    try {
+        config = loadJSON(file);
+    } catch (error) {
+        throw new UsageError(`Cannot merge into ${file}: ${error.message}`);
+    }
+    const requirements = Object.assign({}, config.requirements);
+    const fresh = selectedModules.filter((name) => !(name in requirements));
+    Object.assign(requirements, loadModules(fresh));
+    return Object.assign(config, { requirements });
+}
+
+async function writeConfig(outDirectory, selectedModules, options) {
     const directory = path.resolve(resolve(outDirectory.trim() || '.'));
+    const file = path.join(directory, OUTPUT_FILENAME);
+    const action = await existingConfigAction(file, options);
+
+    if (action === 'skip') {
+        return { file, action };
+    }
 
     if (await createDirectory(directory)) {
         console.log(
@@ -101,15 +161,14 @@ async function writeConfig(outDirectory, selectedModules) {
         );
     }
 
-    const requirements = {};
-    selectedModules.forEach((name) => {
-        requirements[name] = loadJSON(path.join(MODULES_PATH, `${name}.json`));
-    });
-
-    const config = Object.assign(loadJSON(SOURCE_FILE_PATH), { requirements });
-    const file = path.join(directory, OUTPUT_FILENAME);
+    const config =
+        action === 'merge'
+            ? mergeConfig(file, selectedModules)
+            : Object.assign(loadJSON(SOURCE_FILE_PATH), {
+                  requirements: loadModules(selectedModules)
+              });
     await saveJSON(file, config);
-    return file;
+    return { file, action };
 }
 
 async function main(argv) {
@@ -125,8 +184,13 @@ async function main(argv) {
         return;
     }
 
+    if (values.force && values.merge) {
+        throw new UsageError('Use either --force or --merge, not both');
+    }
+
+    const interactive = values.modules === undefined;
     const answers =
-        values.modules === undefined
+        interactive
             ? await askQuestions(modules)
             : {
                   out: values.out || '.',
@@ -137,9 +201,18 @@ async function main(argv) {
         throw new UsageError('Please select at least one module');
     }
 
-    const file = await writeConfig(answers.out, answers.modules);
+    const { file, action } = await writeConfig(answers.out, answers.modules, {
+        force: values.force,
+        merge: values.merge,
+        interactive
+    });
+    const messages = {
+        write: 'Create config file at',
+        merge: 'Add modules to config file at',
+        skip: 'Nothing written, kept existing file'
+    };
     console.log(
-        `${color('yellow', '✔')} ${color('bold', 'Create config file at')}: ${file}`
+        `${color('yellow', '✔')} ${color('bold', messages[action])}: ${file}`
     );
 }
 
@@ -154,4 +227,4 @@ function run(argv = process.argv.slice(2)) {
     });
 }
 
-module.exports = { run, main };
+module.exports = { run, main, existingConfigAction };

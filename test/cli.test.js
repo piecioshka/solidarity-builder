@@ -82,6 +82,73 @@ describe('cli', () => {
         expect(result.stderr).toContain('--modules');
     });
 
+    describe('when .solidarity.json already exists', () => {
+        const CUSTOM = '{"custom":true}\n';
+        let file;
+
+        beforeEach(() => {
+            file = path.join(outDir, '.solidarity.json');
+            fs.writeFileSync(file, CUSTOM);
+        });
+
+        it('keeps the file untouched and exits with 2 without --force', () => {
+            const result = run(['--modules', 'npm', '--out', outDir]);
+
+            expect(result.status).toBe(2);
+            expect(result.stderr).toContain('already exists');
+            expect(result.stderr).toContain('--force');
+            expect(fs.readFileSync(file, 'utf8')).toBe(CUSTOM);
+        });
+
+        it('overwrites the file with --force', () => {
+            const result = run(['--modules', 'npm', '--out', outDir, '--force']);
+
+            expect(result.status).toBe(0);
+            const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+            expect(config.custom).toBeUndefined();
+            expect(Object.keys(config.requirements)).toEqual(['npm']);
+        });
+
+        it('overwrites the file with -f', () => {
+            const result = run(['-m', 'npm', '-o', outDir, '-f']);
+
+            expect(result.status).toBe(0);
+            expect(JSON.parse(fs.readFileSync(file, 'utf8')).custom).toBeUndefined();
+        });
+
+        it('adds modules to the file with --merge and keeps own rules', () => {
+            fs.writeFileSync(
+                file,
+                JSON.stringify({
+                    custom: true,
+                    requirements: { npm: [{ rule: 'cli', binary: 'npm' }] }
+                })
+            );
+            const result = run(['--modules', 'npm,Git', '--out', outDir, '--merge']);
+
+            expect(result.status).toBe(0);
+            const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+            expect(config.custom).toBe(true);
+            expect(Object.keys(config.requirements)).toEqual(['npm', 'Git']);
+            expect(config.requirements.npm).toEqual([{ rule: 'cli', binary: 'npm' }]);
+            expect(config.requirements.Git[0].binary).toBe('git');
+        });
+
+        it('rejects --force together with --merge', () => {
+            const result = run(['-m', 'npm', '-o', outDir, '--force', '--merge']);
+
+            expect(result.status).toBe(2);
+            expect(fs.readFileSync(file, 'utf8')).toBe(CUSTOM);
+        });
+
+        it('does not touch the file when the wizard has no terminal', () => {
+            const result = run(['--out', outDir], outDir);
+
+            expect(result.status).toBe(2);
+            expect(fs.readFileSync(file, 'utf8')).toBe(CUSTOM);
+        });
+    });
+
     it('rejects unknown options', () => {
         const result = run(['--nope']);
 
